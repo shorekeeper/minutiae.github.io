@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/with">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>with - ALAM reference</title>
+    <meta name="description" content="Reference for functional ALAM record updates with the with expression.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'schema', href: 'schema.html', group: 'Record types' },
+            { label: 'Sanction', href: '../rec/Sanction.html' },
+            { label: 'Layout', href: '../rec/Layout.html' },
+            { label: 'transform', href: 'transform.html', group: 'Used by' },
+            { label: 'template', href: 'template.html' },
+            { label: 'function', href: '../type/function.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>with</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Creates a new record value by copying an existing record and replacing a specified subset of its fields.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>with-expression =
+    base-expression
+    "with" "{"
+        [ field-update
+          { "," field-update }
+          [ "," ] ]
+    "}" ;
+
+field-update =
+    "." field-name "=" expression ;</code></pre>
+
+            <h2 id="fields">Fields</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Base expression</td>
+                    <td>Record type</td>
+                    <td>Record whose field values are copied.</td>
+                </tr>
+                <tr>
+                    <td>Field name</td>
+                    <td>Member of the base record type</td>
+                    <td>Selects the field replaced in the result.</td>
+                </tr>
+                <tr>
+                    <td>Replacement expression</td>
+                    <td>Selected field type</td>
+                    <td>New value stored at the selected field position.</td>
+                </tr>
+                <tr>
+                    <td>Result</td>
+                    <td>Same record type as the base</td>
+                    <td>Fresh immutable record value containing the updates.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The base expression must have a nominal record type.</li>
+                <li>Every update must name an existing field of that record.</li>
+                <li>Each replacement expression must have the field's exact type.</li>
+                <li>A field name may occur at most once in one update body. Duplicate initializers are rejected by the parser with <code>P010</code>.</li>
+                <li>The update may be empty. An empty update produces an equal record value with a copied field list.</li>
+                <li>The update cannot change the nominal record type or add fields.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>The base expression is evaluated once. Its ordered field list is copied. Replacement expressions are then evaluated in source order and stored at the indexes corresponding to their field names.</p>
+            <p>The original value is never mutated. Aggregate values in ALAM are immutable; <code>with</code> is a functional update rather than an assignment statement.</p>
+            <p>Fields not named by the update retain their values from the base. Nested records are not updated recursively; update the nested value explicitly and assign the resulting record to its containing field.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>Both compile-time and runtime evaluation begin with <code>new ArrayList&lt;&gt;(base.fields())</code>. Each replacement uses <code>Type.Rec.fieldIndex</code> to find its ordered slot, then calls <code>List.set</code>. The evaluator publishes the result as a new <code>Value.RecordV</code> wrapping an immutable copy.</p>
+            <p>No reflection or Java record mutation is involved. The ALAM record type itself supplies field order and lookup.</p>
+
+            <h2 id="effect">Effect</h2>
+            <p>The expression inherits the allowance of its surrounding position. The base and every replacement expression are checked under the same allowance. The update operation itself is pure.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">const Layout base_layout = Layout {
+    .key = "chat-base",
+    .rule = P.2.1,
+    .reason = "Chat violation",
+    .measure = Measure::MUTE,
+    .duration = Duration::Fixed(1h),
+    .escalation = Escalation::None,
+    .annotations = {},
+};
+
+const Layout severe_layout = base_layout with {
+    .key = "chat-severe",
+    .duration = Duration::Fixed(1d),
+    .annotations = { Annotation::Notify("staff") },
+};</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>A brace, field name, assignment token, expression, or delimiter is missing.</td></tr>
+                <tr><td><code>P010</code></td><td>The same field is initialized more than once in the update body.</td></tr>
+                <tr><td><code>E003</code></td><td>The base is not a record or a replacement has the wrong type.</td></tr>
+                <tr><td><code>E004</code></td><td>An update names a field absent from the base record type.</td></tr>
+                <tr><td><code>E007</code></td><td>A query-capable replacement appears in a pure surrounding position.</td></tr>
+                <tr><td><code>V005</code></td><td>A replacement expression performs integer division by zero.</td></tr>
+                <tr><td><code>V006</code></td><td>A replacement expression overflows checked arithmetic.</td></tr>
+                <tr><td><code>V008</code></td><td>A replacement expression produces an invalid duration.</td></tr>
+                <tr><td><code>V015</code></td><td>A replacement expression evaluates an invalid text pattern.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>schema</code></td><td>Declares a nominal record type eligible for update.</td></tr>
+                <tr><td><code>Sanction</code></td><td>Built-in total record often refined in verdict templates.</td></tr>
+                <tr><td><code>Layout</code></td><td>Built-in total record often refined by transforms.</td></tr>
+                <tr><td><code>transform</code></td><td>Common compile-time context for functional updates.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

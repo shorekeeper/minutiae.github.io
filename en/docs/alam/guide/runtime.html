@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/ctor/Trigger.Repeated">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Trigger::Repeated - ALAM reference</title>
+    <meta name="description" content="Reference for the ALAM Trigger::Repeated constructor and its runtime recurrence window.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'Trigger', href: '../sum/Trigger.html', group: 'Container' },
+            { label: 'Trigger::Atomic', href: 'Trigger.Atomic.html', group: 'Trigger forms' },
+            { label: 'Trigger::Sequence', href: 'Trigger.Sequence.html' },
+            { label: 'GroupBy', href: '../sum/GroupBy.html', group: 'Depends on' },
+            { label: 'Duration', href: '../type/Duration.html' },
+            { label: 'Int', href: '../type/Int.html' },
+            { label: 'rule.trigger', href: '../keyword/rule.html#trigger', group: 'Used by' },
+            { label: 'Runtime model', href: '../guide/runtime.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>Trigger::Repeated</h1>
+                <span class="entity-badge ctor">constructor</span>
+            </div>
+            <p class="entity-def">A stateful trigger that fires after an admitted event occurs a configured number of times within a trailing time span, independently for each partition.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>Trigger::Repeated(
+    count,
+    within,
+    group-by
+)
+
+Trigger::Repeated {
+    .count = count,
+    .within = within,
+    .group_by = group-by,
+}</code></pre>
+
+            <h2 id="fields">Fields</h2>
+            <table>
+                <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td><code>count</code></td>
+                    <td><code>Int</code></td>
+                    <td>Number of admitted occurrences required to fire.</td>
+                </tr>
+                <tr>
+                    <td><code>within</code></td>
+                    <td><code>Duration</code></td>
+                    <td>Trailing finite span in which all required occurrences must lie.</td>
+                </tr>
+                <tr>
+                    <td><code>group_by</code></td>
+                    <td><code>GroupBy</code></td>
+                    <td>Selector that maps each event to an independent recurrence partition.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li><code>count</code> must be in the inclusive range 1 through 10000. A value outside the range produces <code>V001</code>.</li>
+                <li><code>within</code> must be positive and finite. Zero and the permanent duration are rejected with <code>V001</code>.</li>
+                <li>The containing <code>rule</code> must declare exactly one event type. A repeated trigger on a multi-event rule produces <code>V001</code>.</li>
+                <li>Each field is mandatory in named construction. A missing field produces <code>E005</code>.</li>
+                <li>Each supplied value must have the exact declared type. ALAM performs no numeric or duration coercion.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>For each candidate event, the rule guard is evaluated first against the current event record. A false guard or guard failure does not enter the recurrence window. An admitted event records the current epoch-millisecond timestamp in the partition selected by <code>group_by</code>.</p>
+            <p>The trigger fires when at least <code>count</code> retained timestamps satisfy <code>timestamp &gt; now - within</code>. The lower boundary is strict. An occurrence exactly on the cutoff is not counted.</p>
+            <p>After firing, the partition ring is cleared. A sustained stream must accrue another complete set of occurrences before the next firing. The trigger does not use a rolling one-event decrement after a successful match.</p>
+
+            <h3 id="java-runtime">Under the Java runtime</h3>
+            <p><code>Lowering</code> converts the constructor to <code>TriggerPlan.Repeated</code> with an <code>int</code> count, a millisecond span, and a <code>TriggerPlan.Part</code>. <code>DispatchEngine</code> derives an opaque key from the automaton name, rule name, and partition value.</p>
+            <p><code>WindowTracker</code> stores one fixed-capacity <code>long[]</code> ring per key. Recording overwrites the oldest timestamp when full, so memory per active partition is bounded by <code>count</code>. The concurrent partition map permits dispatch from main-thread events and asynchronous chat events. Per-ring mutation assumes the engine's single dispatch path for a given state entry.</p>
+            <p>Every 1024 record operations, the tracker removes partitions whose newest retained timestamp is more than one hour old. No external cleanup task is required.</p>
+            <p>Passing the recurrence window does not guarantee a firing. The owning automaton must still acquire its per-minute throttle. A saturated throttle self-mutes the automaton.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">rule&lt;Chat&gt; mute_flood {
+    condition {
+        trigger = Trigger::Repeated {
+            .count = 5,
+            .within = 30s,
+            .group_by = GroupBy::Subject,
+        };
+        guard = (event) -&gt; event.length &gt; 120;
+    }
+    =&gt; verdict = flood_verdict&lt;Measure::MUTE, 3h&gt;;
+}</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>E003</code></td><td>A field value has the wrong type.</td></tr>
+                <tr><td><code>E004</code></td><td>The construction contains an unknown field.</td></tr>
+                <tr><td><code>E005</code></td><td>A mandatory field is absent.</td></tr>
+                <tr><td><code>E008</code></td><td>The positional constructor has the wrong arity.</td></tr>
+                <tr><td><code>V001</code></td><td>The count, span, or containing rule shape is invalid.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>Trigger</code></td><td>The containing trigger sum type.</td></tr>
+                <tr><td><code>Trigger::Atomic</code></td><td>Stateless admission of each event occurrence.</td></tr>
+                <tr><td><code>Trigger::Sequence</code></td><td>Ordered multi-event matching with re-anchoring and fact capture.</td></tr>
+                <tr><td><code>GroupBy</code></td><td>Partition selection for stateful triggers.</td></tr>
+                <tr><td><code>rule</code></td><td>The declaration position that consumes a trigger.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

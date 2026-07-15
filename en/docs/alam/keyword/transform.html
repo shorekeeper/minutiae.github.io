@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/transform">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>transform - ALAM reference</title>
+    <meta name="description" content="Reference for ALAM pure compile-time transforms and function composition.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'function', href: '../type/function.html', group: 'Type' },
+            { label: 'schema', href: 'schema.html', group: 'Common inputs' },
+            { label: 'matrix', href: 'matrix.html' },
+            { label: 'Layout', href: '../rec/Layout.html', group: 'Common outputs' },
+            { label: 'Rule', href: '../type/Rule.html' },
+            { label: 'expand', href: 'expand.html', group: 'Consumers' },
+            { label: 'with', href: 'with.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>transform</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares a named pure compile-time function from one value type to another.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>transform-declaration =
+    "transform" "&lt;" source-type "-&gt;" target-type "&gt;"
+    identifier "=" expression ";" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Source type</td>
+                    <td>Resolvable value type</td>
+                    <td>Type of the transform's single argument.</td>
+                </tr>
+                <tr>
+                    <td>Target type</td>
+                    <td>Resolvable value type</td>
+                    <td>Type produced by the transform.</td>
+                </tr>
+                <tr>
+                    <td>Name</td>
+                    <td>Identifier</td>
+                    <td>Introduces the function into the global value namespace.</td>
+                </tr>
+                <tr>
+                    <td>Body</td>
+                    <td><code>(Source) -&gt; Target</code></td>
+                    <td>Usually a one-parameter lambda evaluated when the transform is applied.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The source and target types must resolve at the declaration point.</li>
+                <li>The transform name must be unique across top-level declarations.</li>
+                <li>The body must have exactly the pure single-parameter function type declared in the header.</li>
+                <li>The body and all calls reachable while constructing it must be pure.</li>
+                <li>A transform used directly by <code>expand</code> must produce <code>Layout</code> or a <code>Rule&lt;...&gt;</code> value.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>The transform declaration binds a function value. Applying it creates a child lexical environment, binds its one argument, and evaluates the body.</p>
+            <p>Transforms are first-class pure functions and may be composed using member syntax. For <code>outer.inner</code>, evaluation applies <code>inner</code> first and feeds its result to <code>outer</code>.</p>
+            <pre class="gram"><code>outer.inner(value) = outer(inner(value))</code></pre>
+            <p>Composition is valid only when both operands are pure single-parameter functions and the result of the inner function is assignable to the parameter type of the outer function.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>Elaboration registers a <code>Symbol.TransformSym</code> carrying a <code>Type.Func</code> with effect <code>PURE</code>. The evaluator binds the evaluated body, normally a <code>Value.ClosureV</code>, in the root environment.</p>
+            <p>Composition is represented by <code>Value.ComposeV</code>, which stores the outer and inner applicable values. Application is right-to-left and shares the evaluator's bounded-depth counter.</p>
+            <p>A transform itself produces no runtime plan. Its output survives only when it contributes a generated layout or rule through <code>expand</code>, or when a later closure captures the function.</p>
+
+            <h2 id="effect">Effect</h2>
+            <p><span class="eff pure">pure</span> A transform cannot call <code>precedent</code>, <code>fingerprint_score</code>, <code>is_online</code>, or <code>now</code>.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">schema TariffRow {
+    Text key;
+    Rule rule;
+    Measure measure;
+    Duration span;
+}
+
+transform&lt;TariffRow -&gt; Layout&gt; to_layout =
+    (entry) -&gt; Layout {
+        .key = entry.key,
+        .rule = entry.rule,
+        .reason = "",
+        .measure = entry.measure,
+        .duration = Duration::Fixed(entry.span),
+        .escalation = Escalation::None,
+        .annotations = {},
+    };</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>A type, arrow, name, assignment token, body, or semicolon is missing.</td></tr>
+                <tr><td><code>E001</code></td><td>The body references an unknown or later name.</td></tr>
+                <tr><td><code>E002</code></td><td>The source or target type is unknown.</td></tr>
+                <tr><td><code>E003</code></td><td>The body does not have the declared function type.</td></tr>
+                <tr><td><code>E007</code></td><td>The transform body calls a query-capable function.</td></tr>
+                <tr><td><code>E008</code></td><td>The lambda has a parameter count other than one.</td></tr>
+                <tr><td><code>E014</code></td><td>The transform name is already defined.</td></tr>
+                <tr><td><code>E016</code></td><td>Member composition names an invalid function or has incompatible intermediate types.</td></tr>
+                <tr><td><code>E023</code></td><td>An expansion target is not a suitable pure single-parameter transform.</td></tr>
+                <tr><td><code>V005</code></td><td>Application performs integer division by zero.</td></tr>
+                <tr><td><code>V006</code></td><td>Application overflows checked arithmetic.</td></tr>
+                <tr><td><code>V008</code></td><td>Application produces an invalid duration result.</td></tr>
+                <tr><td><code>V012</code></td><td>Application exceeds the compile-time depth limit.</td></tr>
+                <tr><td><code>V013</code></td><td>The evaluated value is not applicable.</td></tr>
+                <tr><td><code>V015</code></td><td>Application evaluates an invalid text pattern.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>function</code></td><td>The structural type carried by a transform.</td></tr>
+                <tr><td><code>matrix</code></td><td>Typical ordered source collection.</td></tr>
+                <tr><td><code>expand</code></td><td>Applies a transform to every matrix element.</td></tr>
+                <tr><td><code>with</code></td><td>Functional record update commonly used inside transforms.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/match">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>match - ALAM reference</title>
+    <meta name="description" content="Reference for exhaustive ALAM match expressions, integer ranges, constructor patterns, and wildcard arms.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'Int', href: '../type/Int.html', group: 'Subject types' },
+            { label: 'Measure', href: '../sum/Measure.html' },
+            { label: 'DryRun', href: '../sum/DryRun.html' },
+            { label: 'Bool', href: '../type/Bool.html', group: 'Results' },
+            { label: 'template', href: 'template.html', group: 'Used by' },
+            { label: 'verdict', href: 'rule.html#verdict' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>match</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Selects the value of the first matching arm while statically enforcing pattern compatibility, reachability, and exhaustiveness.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>match-expression =
+    "match" "(" subject-expression ")" "{"
+        match-arm
+        { "," match-arm }
+        [ "," ]
+    "}" ;
+
+match-arm =
+    pattern "=&gt;" result-expression ;
+
+pattern =
+      integer-literal
+    | integer-literal ".." integer-literal
+    | constructor-path
+    | "_" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Subject</td>
+                    <td><code>Int</code> or enumerated nullary sum</td>
+                    <td>Value compared against arm patterns.</td>
+                </tr>
+                <tr>
+                    <td>Exact integer pattern</td>
+                    <td><code>Int</code></td>
+                    <td>Matches one integer value.</td>
+                </tr>
+                <tr>
+                    <td>Range pattern</td>
+                    <td><code>Int</code></td>
+                    <td>Matches every integer in an inclusive range.</td>
+                </tr>
+                <tr>
+                    <td>Constructor pattern</td>
+                    <td>Nullary constructor of the subject sum</td>
+                    <td>Matches exactly that variant.</td>
+                </tr>
+                <tr>
+                    <td>Wildcard</td>
+                    <td><code>_</code></td>
+                    <td>Matches every subject value not selected earlier.</td>
+                </tr>
+                <tr>
+                    <td>Arm result</td>
+                    <td>Common result type</td>
+                    <td>Value returned when the pattern matches.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The subject must have type <code>Int</code> or a sum type whose constructors are all nullary.</li>
+                <li>An integer subject requires a wildcard arm. Finite integer arms cannot exhaust the signed 64-bit domain.</li>
+                <li>A nullary sum subject requires either every constructor exactly once or a wildcard arm.</li>
+                <li>An integer pattern is valid only for an <code>Int</code> subject.</li>
+                <li>A constructor pattern must name a nullary constructor of the subject's exact sum type.</li>
+                <li>An inclusive range must satisfy <code>lower &lt;= upper</code>.</li>
+                <li>An exact integer or constructor pattern may not be duplicated.</li>
+                <li>An arm after a wildcard is unreachable and rejected.</li>
+                <li>All arm bodies must produce one common type.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>The subject is evaluated exactly once. Arms are tested from top to bottom. The body of the first matching arm is evaluated and becomes the value of the complete expression. Later patterns and bodies are not evaluated.</p>
+            <p>Integer ranges are inclusive at both ends:</p>
+            <pre class="gram"><code>lower &lt;= subject &amp;&amp; subject &lt;= upper</code></pre>
+            <p>Constructor patterns compare the active constructor name. They do not destructure fields; constructors with fields are not admissible as patterns in the current language.</p>
+            <p>The wildcard has no binding behavior. It does not introduce a name for the subject.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>The parser stores arms in source order as <code>Expr.Arm</code> values. Elaboration validates the complete pattern set before type-checking the result as accepted output.</p>
+            <p>For integer subjects, exact values are tracked in a <code>HashSet&lt;Long&gt;</code>. For sum subjects, constructor names are tracked in a <code>HashSet&lt;String&gt;</code>. Range overlap is not currently diagnosed; two overlapping ranges are legal, and source order decides which arm wins.</p>
+            <p>Both the compile-time evaluator and runtime interpreter perform the same linear first-match scan. Reaching the end without a match indicates an internal inconsistency because elaboration has already proved exhaustiveness. Compile-time evaluation reports <code>V013</code>; runtime interpretation raises a contained failure.</p>
+
+            <h2 id="effect">Effect</h2>
+            <p>The expression has no fixed effect of its own. The subject and selected arm body are checked under the allowance of the surrounding position. Unselected arm bodies are not evaluated at runtime.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">const Duration span = match(2) {
+    0 =&gt; 30m,
+    1..3 =&gt; 3h,
+    _ =&gt; 1d,
+};
+
+template&lt;Measure M&gt;
+verdict by_measure = (event) -&gt; Sanction {
+    .target = event.subject,
+    .cite = { P.2.1 },
+    .measure = M,
+    .duration = match(M) {
+        Measure::MUTE =&gt; Duration::Fixed(3h),
+        Measure::SUSPENSION =&gt; Duration::Fixed(7d),
+        _ =&gt; Duration::Permanent,
+    },
+    .escalation = Escalation::None,
+    .annotations = {},
+    .attribution = Attribution::System,
+    .dry_run = DryRun::InheritSafety,
+};</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P008</code></td><td>A match arm does not begin with a valid pattern.</td></tr>
+                <tr><td><code>E003</code></td><td>Arm bodies do not produce one common result type.</td></tr>
+                <tr><td><code>E010</code></td><td>The subject type is not <code>Int</code> or an admissible sum.</td></tr>
+                <tr><td><code>E011</code></td><td>The arm set is not exhaustive.</td></tr>
+                <tr><td><code>E012</code></td><td>An exact pattern is duplicated or an arm follows the wildcard.</td></tr>
+                <tr><td><code>E013</code></td><td>A range is inverted or a pattern is incompatible with the subject type.</td></tr>
+                <tr><td><code>V013</code></td><td>No arm accepted a subject despite prior exhaustiveness checking.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>Int</code></td><td>Subject type of exact and inclusive-range patterns.</td></tr>
+                <tr><td><code>Measure</code></td><td>Common nullary sum used as a match subject.</td></tr>
+                <tr><td><code>template</code></td><td>Common location for compile-time policy selection.</td></tr>
+                <tr><td><code>verdict</code></td><td>Pure runtime position where a match may select descriptor fields.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

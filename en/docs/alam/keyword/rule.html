@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/rule">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>rule - ALAM reference</title>
+    <meta name="description" content="Reference for ALAM rule declarations, conditions, triggers, guards, verdicts, and runtime argument capture.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'condition', href: '#condition', group: 'Clauses' },
+            { label: 'trigger', href: '#trigger' },
+            { label: 'guard', href: '#guard' },
+            { label: 'verdict', href: '#verdict' },
+            { label: 'Rule', href: '../type/Rule.html', group: 'Types' },
+            { label: 'Event', href: '../event/Event.html' },
+            { label: 'Trigger', href: '../sum/Trigger.html', group: 'Depends on' },
+            { label: 'Sanction', href: '../rec/Sanction.html' },
+            { label: 'automaton', href: 'automaton.html', group: 'Used by' },
+            { label: 'template', href: 'template.html' },
+            { label: 'Runtime model', href: '../guide/runtime.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>rule</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares a named implication from a trigger and guard over one or more event types to a total sanction verdict.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>rule-declaration =
+    "rule" "&lt;" event-type
+    { "," event-type } "&gt;"
+    identifier "{"
+        condition-block
+        "=&gt;" verdict-clause
+    "}" ;
+
+condition-block =
+    "condition" "{"
+        trigger-clause
+        guard-clause
+    "}" ;
+
+trigger-clause =
+    "trigger" "=" expression ";" ;
+
+guard-clause =
+    "guard" "=" expression ";" ;
+
+verdict-clause =
+    "verdict" "=" expression ";" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Event list</td>
+                    <td>One or more event types</td>
+                    <td>Defines the ordered runtime argument list of the guard and verdict.</td>
+                </tr>
+                <tr>
+                    <td>Rule name</td>
+                    <td>Identifier</td>
+                    <td>Names the declaration for inclusion in an automaton.</td>
+                </tr>
+                <tr>
+                    <td><code>trigger</code></td>
+                    <td><code>Trigger</code></td>
+                    <td>Defines the state transition that admits a possible firing.</td>
+                </tr>
+                <tr>
+                    <td><code>guard</code></td>
+                    <td><code>(Events...) -&gt; Bool</code></td>
+                    <td>Applies the rule-level condition after trigger admission.</td>
+                </tr>
+                <tr>
+                    <td><code>verdict</code></td>
+                    <td><code>(Events...) -&gt; Sanction</code></td>
+                    <td>Produces the complete sanction descriptor for a firing.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The event list must contain at least one known concrete event type. An unknown event produces <code>E025</code>.</li>
+                <li>The rule name must be unique in the compilation unit. A duplicate produces <code>E014</code>.</li>
+                <li>The trigger expression must have type <code>Trigger</code> and must be pure.</li>
+                <li>The guard must accept one parameter per declared event, in declaration order, and return <code>Bool</code>.</li>
+                <li>The verdict must accept the same ordered event parameters and return <code>Sanction</code>.</li>
+                <li>An atomic or repeated trigger requires exactly one declared event.</li>
+                <li>A sequence trigger requires one step per declared event, with matching event types in the same order.</li>
+                <li>Every rule identifier reachable from the guard, verdict, or sequence step guard must exist in the external rule registry.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+
+            <h3 id="condition">condition</h3>
+            <p>The <code>condition</code> block contains exactly one trigger clause followed by exactly one guard clause. Both clauses are mandatory. The block is structural syntax and does not produce a separate runtime value.</p>
+
+            <h3 id="trigger">trigger</h3>
+            <p>The trigger expression is evaluated at compile time and reduced to one of the closed <code>Trigger</code> variants. The runtime receives primitive plan data rather than the original expression.</p>
+            <p><code>Trigger::Atomic</code> and <code>Trigger::Repeated</code> observe one event. <code>Trigger::Sequence</code> observes the ordered event list and maintains a partial match per partition.</p>
+
+            <h3 id="guard">guard</h3>
+            <p>The guard receives one event record per declared event. For an atomic or repeated rule, the vector contains the current event. For a sequence rule, it contains the captured event of every admitted step in declaration order.</p>
+            <p>The guard may call query-capable built-ins. A false result suppresses the firing. A runtime interpreter failure is also treated as an unsatisfied guard and does not escape into the Paper event handler.</p>
+
+            <h3 id="verdict">verdict</h3>
+            <p>The verdict receives the same argument vector as the guard and returns a total <code>Sanction</code>. Every field of the descriptor is mandatory. The verdict is pure: it may inspect captured event fields and compile-time values but may not query mutable enforcement state.</p>
+            <p>The produced descriptor is converted to the manual command surface and passed through the shared sanction resolver. Automatic firing therefore undergoes the same permission, annotation relationship, rule, measure, and duration checks as a command.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>Elaboration records a <code>Type.RuleT</code> containing the ordered event types. Compile-time evaluation creates a <code>Value.RuleV</code> with reduced trigger data and captured guard and verdict values.</p>
+            <p>Lowering converts the residual value to <code>RulePlan</code>. The plan stores parallel <code>EventKind[]</code> and <code>Type.Rec[]</code> arrays, the lowered <code>TriggerPlan</code>, and the two function values.</p>
+            <p><code>DispatchEngine</code> indexes the plan under every event kind it observes. Sequence facts are retained per partition until completion and then removed. The full captured vector is presented to both the rule guard and verdict.</p>
+
+            <h2 id="effect">Effect</h2>
+            <table class="items">
+                <tr>
+                    <td><span class="eff pure">pure</span> trigger</td>
+                    <td>The trigger is constructed and reduced at compile time.</td>
+                </tr>
+                <tr>
+                    <td><span class="eff query">query</span> guard</td>
+                    <td>The guard may read precedent, fingerprint score, online state, and time.</td>
+                </tr>
+                <tr>
+                    <td><span class="eff pure">pure</span> verdict</td>
+                    <td>The verdict is a deterministic transformation of its arguments and captured constants.</td>
+                </tr>
+            </table>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">rule&lt;Chat&gt; mute_flood {
+    condition {
+        trigger = Trigger::Repeated {
+            .count = 5,
+            .within = 30s,
+            .group_by = GroupBy::Subject,
+        };
+        guard = (event) -&gt;
+            event.length &gt; 120
+            &amp;&amp; precedent(event.subject, P.2.1) &gt;= 1;
+    }
+    =&gt; verdict = ladder&lt;Measure::MUTE, 3h&gt;;
+}</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>A mandatory clause token or delimiter is absent.</td></tr>
+                <tr><td><code>E003</code></td><td>The trigger, guard, or verdict has the wrong type.</td></tr>
+                <tr><td><code>E007</code></td><td>A query operation appears in the pure trigger or verdict position.</td></tr>
+                <tr><td><code>E008</code></td><td>A guard or verdict lambda has the wrong parameter count.</td></tr>
+                <tr><td><code>E014</code></td><td>The rule name is already defined.</td></tr>
+                <tr><td><code>E025</code></td><td>The event list names an unknown event type.</td></tr>
+                <tr><td><code>V001</code></td><td>An atomic or repeated trigger is incompatible with the rule shape.</td></tr>
+                <tr><td><code>V002</code></td><td>A sequence does not correspond to the declared event list.</td></tr>
+                <tr><td><code>R001</code></td><td>A reachable rule identifier is absent from the rule registry.</td></tr>
+                <tr><td><code>W003</code></td><td>The rule belongs to no automaton and is never armed.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>Rule</code></td><td>The structural type of a rule value over an event list.</td></tr>
+                <tr><td><code>Trigger</code></td><td>The closed set of firing preconditions.</td></tr>
+                <tr><td><code>template</code></td><td>Parameterized producer of guard and verdict functions.</td></tr>
+                <tr><td><code>automaton</code></td><td>Publishes an ordered set of rules for dispatch.</td></tr>
+                <tr><td><code>Sanction</code></td><td>The total descriptor returned by the verdict.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/const">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>const - ALAM reference</title>
+    <meta name="description" content="Reference for immutable ALAM compile-time constants.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'Bool', href: '../type/Bool.html', group: 'Common types' },
+            { label: 'Int', href: '../type/Int.html' },
+            { label: 'Real', href: '../type/Real.html' },
+            { label: 'Text', href: '../type/Text.html' },
+            { label: 'Duration', href: '../type/Duration.html' },
+            { label: 'Rule', href: '../type/Rule.html' },
+            { label: 'template', href: 'template.html', group: 'Consumers' },
+            { label: 'transform', href: 'transform.html' },
+            { label: 'E007', href: '../diag/E007.html', group: 'Diagnostics' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>const</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares a named immutable value evaluated once while the compilation unit is loaded.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>const-declaration =
+    "const" type identifier "=" expression ";" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Declared type</td>
+                    <td>Any resolvable value type</td>
+                    <td>The exact type required of the initializer.</td>
+                </tr>
+                <tr>
+                    <td>Name</td>
+                    <td>Identifier</td>
+                    <td>Introduces the value into the global namespace.</td>
+                </tr>
+                <tr>
+                    <td>Initializer</td>
+                    <td>Declared type</td>
+                    <td>Pure expression evaluated at compile time.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The declared type must exist at the declaration point.</li>
+                <li>The name must be unique across all top-level declaration kinds.</li>
+                <li>The initializer must have the declared type. No implicit conversion is attempted.</li>
+                <li>The initializer must be pure. Query built-ins produce <code>E007</code>.</li>
+                <li>Every referenced name must have been declared earlier in the same unit.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>The initializer is elaborated and then evaluated exactly once during compilation. The resulting <code>Value</code> is bound in the root environment and retained in the compiled unit's constant map.</p>
+            <p>Constants are lexical values, not macros. Referencing a constant does not duplicate or re-evaluate its initializer. Aggregate constants share their immutable value representation.</p>
+            <p>A constant may hold a pure function value and participate in function composition. It may not hold a declaration, automaton, schema symbol, or template symbol as a first-class value.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p><code>Elaborator</code> creates a <code>Symbol.ConstSym</code> and records the initializer's type in the elaboration tables. <code>Evaluator</code> evaluates the initializer against the root <code>Env</code>, stores the result in a declaration-order <code>LinkedHashMap</code>, and binds the same value in the environment.</p>
+            <p>The root environment grows monotonically. Declaration-before-use guarantees that every captured constant already exists when a later closure is created.</p>
+
+            <h2 id="effect">Effect</h2>
+            <p><span class="eff pure">pure</span> The initializer cannot read runtime enforcement state.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">const Duration flood_window = 30s;
+const Int flood_count = 5;
+const Text staff_channel = "staff";</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>The type, name, assignment token, initializer, or semicolon is missing.</td></tr>
+                <tr><td><code>E001</code></td><td>The initializer references an unknown or later name.</td></tr>
+                <tr><td><code>E002</code></td><td>The declared type is unknown or malformed.</td></tr>
+                <tr><td><code>E003</code></td><td>The initializer does not have the declared type.</td></tr>
+                <tr><td><code>E007</code></td><td>The initializer calls a query-capable function.</td></tr>
+                <tr><td><code>E014</code></td><td>The constant name is already defined.</td></tr>
+                <tr><td><code>V005</code></td><td>The initializer performs integer division by zero.</td></tr>
+                <tr><td><code>V006</code></td><td>The initializer overflows checked arithmetic.</td></tr>
+                <tr><td><code>V008</code></td><td>The initializer produces an invalid negative duration.</td></tr>
+                <tr><td><code>V012</code></td><td>Evaluation exceeds the compile-time depth limit.</td></tr>
+                <tr><td><code>V015</code></td><td>The initializer contains an invalid text pattern.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>template</code></td><td>May capture constants in generated guard and verdict functions.</td></tr>
+                <tr><td><code>transform</code></td><td>May consume constants during pure compile-time transformation.</td></tr>
+                <tr><td><code>E007</code></td><td>Query call in a pure initializer.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

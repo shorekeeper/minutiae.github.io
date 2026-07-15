@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/schema">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>schema - ALAM reference</title>
+    <meta name="description" content="Reference for ALAM nominal record schemas and their ordered fields.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'matrix', href: 'matrix.html', group: 'Consumers' },
+            { label: 'transform', href: 'transform.html' },
+            { label: 'with', href: 'with.html' },
+            { label: 'Bool', href: '../type/Bool.html', group: 'Field types' },
+            { label: 'Int', href: '../type/Int.html' },
+            { label: 'Text', href: '../type/Text.html' },
+            { label: 'Duration', href: '../type/Duration.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>schema</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares a nominal record type with an ordered set of named, mandatory fields.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>schema-declaration =
+    "schema" identifier "{"
+        { type field-name ";" }
+    "}" ;
+
+field-name = identifier | keyword ;</code></pre>
+
+            <h2 id="fields">Fields</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Schema name</td>
+                    <td>Identifier</td>
+                    <td>Introduces a nominal record type into the type namespace.</td>
+                </tr>
+                <tr>
+                    <td>Field type</td>
+                    <td>Resolvable type</td>
+                    <td>Type required at the corresponding record or matrix position.</td>
+                </tr>
+                <tr>
+                    <td>Field name</td>
+                    <td>Identifier or keyword</td>
+                    <td>Member name used by field access and named construction.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The schema name must not collide with another top-level declaration.</li>
+                <li>The schema name must not collide with a built-in type.</li>
+                <li>Every field type must resolve at the declaration point.</li>
+                <li>Field names must be unique within the schema.</li>
+                <li>A schema may be empty. Its values contain no fields but remain nominally distinct from every other record type.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>A schema contributes a type only. It creates no runtime value and no binding in the value environment.</p>
+            <p>Record identity is nominal. Two schemas with identical fields are different types because their names differ. Field order is part of the stored record shape and controls positional matrix construction and the internal field list.</p>
+            <p>All fields are mandatory when a value is constructed. ALAM has no optional record fields or default field initializers. An anonymous record literal may be used when the surrounding position supplies the expected schema type.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>The elaborator resolves fields to a <code>Type.Rec</code> containing an ordered immutable <code>List&lt;Type.Field&gt;</code>. It registers the result as <code>Symbol.SchemaSym</code>.</p>
+            <p>A runtime or compile-time record value stores a reference to that <code>Type.Rec</code> and a parallel ordered list of values. Field access performs a linear lookup of the field index in the type, then indexes the value list.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">schema TariffRow {
+    Measure measure;
+    Duration span;
+    Int priority;
+}</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>The schema name, field type, field name, semicolon, or closing brace is missing.</td></tr>
+                <tr><td><code>E002</code></td><td>A field type is unknown or malformed.</td></tr>
+                <tr><td><code>E014</code></td><td>The schema name collides with another definition or built-in type, or a field name is duplicated.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>matrix</code></td><td>Stores ordered rows conforming to a schema.</td></tr>
+                <tr><td><code>transform</code></td><td>Commonly maps a schema row to a layout or rule value.</td></tr>
+                <tr><td><code>with</code></td><td>Produces a functional update of a record value.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

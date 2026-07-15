@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/matrix">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>matrix - ALAM reference</title>
+    <meta name="description" content="Reference for ALAM typed compile-time matrices and row declarations.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'row', href: '#row', group: 'Matrix clauses' },
+            { label: 'schema', href: 'schema.html', group: 'Depends on' },
+            { label: 'list', href: '../type/list.html' },
+            { label: 'transform', href: 'transform.html', group: 'Consumers' },
+            { label: 'expand', href: 'expand.html' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>matrix</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares an ordered compile-time table whose positional rows conform to one record schema.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>matrix-declaration =
+    "matrix" "&lt;" schema-type "&gt;"
+    identifier "{"
+        { row-declaration }
+    "}" ;
+
+row-declaration =
+    "row" "("
+        [ expression { "," expression } ]
+    ")" ";" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Schema type</td>
+                    <td>User-declared record schema</td>
+                    <td>Defines row arity, field order, and cell types.</td>
+                </tr>
+                <tr>
+                    <td>Matrix name</td>
+                    <td>Identifier</td>
+                    <td>Introduces the table as a homogeneous list of schema records.</td>
+                </tr>
+                <tr>
+                    <td>Row cells</td>
+                    <td>Schema field types</td>
+                    <td>Positional values corresponding to fields in declaration order.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The type argument must resolve to a record schema. A primitive, sum, event, list, or function type produces <code>E002</code>.</li>
+                <li>The matrix name must be unique across top-level declarations.</li>
+                <li>Each row must contain exactly one cell per schema field. A mismatch produces <code>E008</code>.</li>
+                <li>Each cell must have the exact corresponding field type.</li>
+                <li>Cell expressions must be pure.</li>
+                <li>A matrix may contain no rows.</li>
+            </ul>
+
+            <h3 id="row">row</h3>
+            <p>A <code>row</code> supplies cells positionally. Cell names are not written. The first expression initializes the schema's first field, the second initializes the second field, and so on.</p>
+            <p>Reordering schema fields therefore changes the meaning of every existing row even when the cell types happen to remain compatible.</p>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>The matrix is elaborated as <code>list&lt;Schema&gt;</code>. During compile-time evaluation, each row becomes a <code>Value.RecordV</code> referencing the schema type and containing its evaluated cells in field order. The matrix itself becomes a <code>Value.ListV</code>.</p>
+            <p>Rows are retained in source order. A transform applied by <code>expand</code> visits them in that same order, which determines generated rule names, layout production order, and first-wins collision behavior.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>The AST stores each row as <code>Decl.Matrix.Row</code> with a list of cell expressions and its source position. The evaluator allocates one immutable value list per row and one outer immutable list for the matrix.</p>
+            <p>The matrix binding is placed in the root compile-time environment. No matrix object survives lowering unless a closure captures it, and ordinary dispatch plans do not consult matrices.</p>
+
+            <h2 id="effect">Effect</h2>
+            <p><span class="eff pure">pure</span> Every row is materialized at compile time and cannot query the live environment.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">schema TariffRow {
+    Measure measure;
+    Duration span;
+    Text reason;
+}
+
+matrix&lt;TariffRow&gt; tariffs {
+    row(Measure::MUTE, 3h, "Chat flooding");
+    row(Measure::SUSPENSION, 7d, "Repeated disruption");
+}</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>A type, name, row delimiter, or closing brace is missing.</td></tr>
+                <tr><td><code>E002</code></td><td>The matrix type is unknown or is not a record schema.</td></tr>
+                <tr><td><code>E003</code></td><td>A cell has the wrong field type.</td></tr>
+                <tr><td><code>E007</code></td><td>A cell calls a query-capable function.</td></tr>
+                <tr><td><code>E008</code></td><td>A row has a different number of cells than the schema has fields.</td></tr>
+                <tr><td><code>E014</code></td><td>The matrix name is already defined.</td></tr>
+                <tr><td><code>V005</code></td><td>A cell performs integer division by zero.</td></tr>
+                <tr><td><code>V006</code></td><td>A cell overflows checked arithmetic.</td></tr>
+                <tr><td><code>V008</code></td><td>A cell produces an invalid duration result.</td></tr>
+                <tr><td><code>V015</code></td><td>A cell evaluates an invalid text pattern.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>schema</code></td><td>Defines the row shape.</td></tr>
+                <tr><td><code>transform</code></td><td>Maps one row value to another compile-time value.</td></tr>
+                <tr><td><code>expand</code></td><td>Applies a transform to every matrix row.</td></tr>
+                <tr><td><code>list</code></td><td>The homogeneous type under which a matrix is exposed.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>

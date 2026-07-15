@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-slug="docs/alam/keyword/automaton">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>automaton - ALAM reference</title>
+    <meta name="description" content="Reference for ALAM automaton declarations, inheritance, rule inclusion, and event overrides.">
+    <link rel="stylesheet" href="../../../../assets/site.css">
+    <script src="../../../../assets/nav.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+    <script src="../../../../assets/alam-lang.js" defer></script>
+    <script src="../../../../assets/alam-links.js" defer></script>
+    <script>
+        var ME_RELATED = [
+            { label: 'rule', href: 'rule.html', group: 'Contains' },
+            { label: 'use', href: 'use.html', group: 'Items' },
+            { label: 'override', href: 'override.html' },
+            { label: 'Event', href: '../event/Event.html', group: 'Depends on' },
+            { label: 'Runtime model', href: '../guide/runtime.html', group: 'Runtime' }
+        ];
+    </script>
+    <script src="../../../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="../../../"><span class="mark">ME</span>Minutiae Enforcement
+        <span class="pill">docs</span></a>
+    <div class="header-search"><input type="search" autocomplete="off"></div>
+    <div class="header-tools"></div>
+</header>
+
+<div class="shell">
+    <nav class="sidebar" aria-label="Documentation"></nav>
+
+    <main>
+        <div class="breadcrumb"></div>
+        <article class="article-body">
+            <div class="entity-heading">
+                <h1>automaton</h1>
+                <span class="entity-badge keyword">keyword</span>
+            </div>
+            <p class="entity-def">Declares a named, ordered rule set, optionally derived from an earlier automaton by inheritance and event-scoped replacement.</p>
+
+            <h2 id="syntax">Syntax</h2>
+            <pre class="gram"><code>automaton-declaration =
+    "automaton" identifier
+    [ ":" parent-identifier ]
+    "{"
+        { automaton-item }
+    "}" ;
+
+automaton-item =
+      "use" rule-identifier ";"
+    | "override" "&lt;" event-type "&gt;"
+      "use" rule-identifier ";" ;</code></pre>
+
+            <h2 id="parameters">Parameters</h2>
+            <table>
+                <tr><th>Part</th><th>Type</th><th>Description</th></tr>
+                <tr>
+                    <td>Name</td>
+                    <td>Identifier</td>
+                    <td>Scopes runtime arming, throttling, self-muting, reporting, and audit.</td>
+                </tr>
+                <tr>
+                    <td>Parent</td>
+                    <td>Earlier automaton name</td>
+                    <td>Optional source of inherited ordered rule membership.</td>
+                </tr>
+                <tr>
+                    <td>Item</td>
+                    <td><code>use</code> or <code>override</code></td>
+                    <td>Adds or replaces a rule in source order.</td>
+                </tr>
+            </table>
+
+            <h2 id="constraints">Constraints</h2>
+            <ul class="constraint-list">
+                <li>The automaton name must be unique in the compilation unit.</li>
+                <li>The parent, when present, must name an earlier automaton. Forward inheritance is not allowed.</li>
+                <li>Every <code>use</code> and replacement target must name an earlier rule declaration.</li>
+                <li>The event type of <code>override</code> must be a known event.</li>
+                <li>The replacement rule's first declared event must equal the override event.</li>
+                <li>A rule may occur at most once in the final automaton membership. Duplicate insertion produces <code>V017</code>.</li>
+            </ul>
+
+            <h2 id="semantics">Semantics</h2>
+            <p>A root automaton begins with an empty ordered rule map. A derived automaton copies its parent's fully resolved ordered membership. Items then apply from top to bottom.</p>
+            <p><code>use</code> appends a rule unless the same rule name is already a member.</p>
+            <p><code>override</code> removes every current rule whose first declared event equals the named event, then inserts the replacement rule. It replaces an event class, not a single named rule.</p>
+            <p>If an override removes no rule, the automaton remains valid and produces <code>W001</code>.</p>
+
+            <h3 id="java-implementation">Under the Java implementation</h3>
+            <p>Compile-time evaluation resolves membership into a <code>LinkedHashMap&lt;String, Value.RuleV&gt;</code>. Copying the parent preserves its order. Removal uses the map iterator, and insertion places the replacement at the end of the current order.</p>
+            <p>Lowering converts each resolved member to a <code>RulePlan</code> and publishes an ordered immutable list under the automaton name. Runtime dispatch never evaluates inheritance or automaton items.</p>
+            <p>The runtime uses the automaton name as the key for its firing throttle and self-mute set. A throttle breach therefore suppresses every rule in that automaton, not only the rule that saturated it.</p>
+
+            <h2 id="example">Example</h2>
+            <pre><code class="language-alam">automaton base_chat {
+    use long_message;
+    use repeated_flood;
+}
+
+automaton strict_chat : base_chat {
+    override&lt;Chat&gt; use strict_flood;
+}</code></pre>
+
+            <h2 id="diagnostics">Diagnostics</h2>
+            <table class="items diag-list">
+                <tr><td><code>P001</code></td><td>An item, delimiter, parent name, event, or rule name is missing.</td></tr>
+                <tr><td><code>E001</code></td><td>The parent automaton is unknown or declared later.</td></tr>
+                <tr><td><code>E014</code></td><td>The automaton name is already defined.</td></tr>
+                <tr><td><code>E022</code></td><td>An item does not name a rule or an override replacement has the wrong principal event.</td></tr>
+                <tr><td><code>E025</code></td><td>An override names an unknown event.</td></tr>
+                <tr><td><code>V017</code></td><td>A rule is inserted twice into the resolved membership.</td></tr>
+                <tr><td><code>W001</code></td><td>An override removed no inherited rule.</td></tr>
+            </table>
+
+            <h2 id="see-also">See also</h2>
+            <table class="items">
+                <tr><td><code>use</code></td><td>Includes one named rule.</td></tr>
+                <tr><td><code>override</code></td><td>Replaces inherited membership by principal event.</td></tr>
+                <tr><td><code>rule</code></td><td>Declares a rule eligible for membership.</td></tr>
+                <tr><td>Runtime model</td><td>Arming, event indexing, throttling, and self-muting.</td></tr>
+            </table>
+
+            <footer class="site-footer">
+                <span>Minutiae Enforcement</span>
+                <a href="../">ALAM reference</a>
+            </footer>
+        </article>
+    </main>
+
+    <aside class="rail" aria-label="Related"></aside>
+</div>
+</body>
+</html>
